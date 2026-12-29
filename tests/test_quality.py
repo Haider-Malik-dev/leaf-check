@@ -1,0 +1,59 @@
+import numpy as np
+import pytest
+from PIL import Image, ImageEnhance, ImageFilter
+
+from leafcheck.quality import problem, sharpness
+from tests.conftest import draw_leaf
+
+
+@pytest.fixture
+def photo() -> Image.Image:
+    """Detail at every scale, as in a real photo. A drawn leaf is too flat to tell blur by."""
+    rng = np.random.default_rng(0)
+    layers = [
+        np.asarray(
+            Image.fromarray(rng.integers(0, 256, (cells, cells), dtype=np.uint8)).resize(
+                (500, 500), Image.Resampling.BICUBIC
+            ),
+            dtype=float,
+        )
+        for cells in (8, 32, 125, 500)
+    ]
+    return Image.fromarray(np.mean(layers, axis=0).astype(np.uint8)).convert("RGB")
+
+
+def _blur(image: Image.Image, radius: float) -> Image.Image:
+    return image.filter(ImageFilter.GaussianBlur(radius))
+
+
+def test_a_good_photo_has_no_problem(photo):
+    assert problem(photo) is None
+    assert problem(draw_leaf("bean_rust", 1)) is None
+
+
+@pytest.mark.parametrize(
+    ("change", "word"),
+    [
+        (lambda i: i.resize((90, 90)), "too small"),
+        (lambda i: ImageEnhance.Brightness(i).enhance(0.1), "too dark"),
+        (lambda i: Image.new("RGB", i.size, (250, 250, 250)), "too bright"),
+        (lambda i: _blur(i, 8), "blurred"),
+    ],
+)
+def test_each_problem_is_named(photo, change, word):
+    assert word in problem(change(photo))
+
+
+def test_sharpness_falls_with_blur(photo):
+    values = [sharpness(_blur(photo, radius)) for radius in (0, 2, 4, 6, 8)]
+    assert values == sorted(values, reverse=True)
+
+
+def test_a_photo_the_model_can_still_read_is_let_through(photo):
+    assert problem(_blur(photo, 2)) is None
+
+
+def test_a_dark_photo_is_not_mistaken_for_a_blurred_one(photo):
+    darker = ImageEnhance.Brightness(photo).enhance(0.4)
+    assert sharpness(darker) == pytest.approx(sharpness(photo), rel=0.05)
+    assert problem(darker) is None
