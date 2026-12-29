@@ -1,0 +1,93 @@
+{
+  "validation_accuracy": 0.9624060150375939,
+  "damage": {
+    "none": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.921875,
+      "answered": 0.84375,
+      "accuracy_when_answered": 0.9814814814814815,
+      "wrong_diagnoses_shown": 2
+    },
+    "turned upside down": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.90625,
+      "answered": 0.796875,
+      "accuracy_when_answered": 0.9705882352941176,
+      "wrong_diagnoses_shown": 3
+    },
+    "saved by a messaging app (JPEG 30)": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.9375,
+      "answered": 0.8203125,
+      "accuracy_when_answered": 0.9809523809523809,
+      "wrong_diagnoses_shown": 2
+    },
+    "half the light": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.9296875,
+      "answered": 0.84375,
+      "accuracy_when_answered": 0.9907407407407407,
+      "wrong_diagnoses_shown": 1
+    },
+    "a quarter of the light": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.921875,
+      "answered": 0.8125,
+      "accuracy_when_answered": 0.9711538461538461,
+      "wrong_diagnoses_shown": 3
+    },
+    "an eighth of the light": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.9375,
+      "answered": 0.015625,
+      "accuracy_when_answered": 1.0,
+      "wrong_diagnoses_shown": 0
+    },
+    "slightly out of focus": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.9140625,
+      "answered": 0.796875,
+      "accuracy_when_answered": 0.9901960784313726,
+      "wrong_diagnoses_shown": 1
+    },
+    "badly out of focus": {
+      "photos": 128,
+      "accuracy_if_always_answering": 0.796875,
+      "answered": 0.0,
+      "accuracy_when_answered": null,
+      "wrong_diagnoses_shown": 0
+    }
+  },
+  "confusion": {
+    "labels": [
+      "angular_leaf_spot",
+      "bean_rust",
+      "healthy"
+    ],
+    "rows_are_actual": [
+      [
+        42,
+        1,
+        0
+      ],
+      [
+        5,
+        37,
+        1
+      ],
+      [
+        1,
+        2,
+        39
+      ]
+    ]
+  },
+  "sick_called_healthy": 0,
+  "test_photos_with_a_twin_in_training": 7,
+  "accuracy_without_twins": 0.9173553719008265,
+  "other_plants": {
+    "photos": 208,
+    "refused": 1.0,
+    "refused_by_familiarity_alone": 0.9951923076923077
+  }
+}
