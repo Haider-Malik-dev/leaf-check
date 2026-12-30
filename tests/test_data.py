@@ -35,6 +35,33 @@ def test_a_file_that_is_not_an_image_is_refused(tmp_path):
         open_photo(path)
 
 
+def _jpeg_that_claims(width, height, path):
+    """A tiny JPEG with another size in its header, to test the limits without the memory."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (16, 16)).save(buffer, "JPEG")
+    body = bytearray(buffer.getvalue())
+    start = body.index(b"\xff\xc0") + 5
+    body[start : start + 4] = height.to_bytes(2, "big") + width.to_bytes(2, "big")
+    path.write_bytes(body)
+    return path
+
+
+def test_a_photo_from_a_200_megapixel_phone_is_read_at_a_quarter(tmp_path):
+    photo = open_photo(_jpeg_that_claims(16320, 12240, tmp_path / "phone.jpg"))
+    assert photo.size == (4080, 3060)
+
+
+def test_more_pixels_than_any_phone_takes_are_refused(tmp_path):
+    with pytest.raises(DataError, match="too many pixels"):
+        open_photo(_jpeg_that_claims(40000, 30000, tmp_path / "bomb.jpg"))
+
+
+def test_an_ordinary_photo_keeps_every_pixel(tmp_path):
+    path = tmp_path / "photo.jpg"
+    Image.new("RGB", (4000, 3000), (200, 30, 30)).save(path)
+    assert open_photo(path).size == (4000, 3000)
+
+
 def test_missing_archive_says_what_to_run(tmp_path):
     with pytest.raises(DataError, match="leafcheck download"):
         list(photos(tmp_path / "none.zip"))

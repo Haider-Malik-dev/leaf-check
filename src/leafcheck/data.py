@@ -53,6 +53,15 @@ _PLANTDOC_COMMIT = "5467f6012d78d1c446145d5f582da6096f852ae8"
 _PLANTDOC_LARGEST = 1_000_000  # bytes, to keep the download small
 
 
+# Phones take up to 200 megapixels now. Pillow refuses above 179 as a possible attack, so set the
+# limit where no phone reaches it: a photo is refused above twice this number.
+Image.MAX_IMAGE_PIXELS = 200_000_000
+# From here on the JPEG decoder may skip detail, which saves most of the memory. The vision model
+# sees 256 pixels on the short side, and no photo behind the published scores is this large.
+VERY_LARGE = 50_000_000
+ENOUGH = (2000, 2000)
+
+
 class DataError(ValueError):
     """Something is wrong with an input file, with a message that says what."""
 
@@ -68,7 +77,11 @@ def open_photo(source: Path | bytes) -> Image.Image:
     """RGB image, turned the way it was taken. Phones store the rotation separately."""
     try:
         with Image.open(io.BytesIO(source) if isinstance(source, bytes) else source) as image:
+            if image.width * image.height > VERY_LARGE:
+                image.draft("RGB", ENOUGH)
             return ImageOps.exif_transpose(image).convert("RGB")
+    except Image.DecompressionBombError as error:
+        raise DataError("the photo has too many pixels. Send a smaller copy") from error
     except (UnidentifiedImageError, OSError) as error:
         raise DataError(f"not a readable image: {error}") from error
 
