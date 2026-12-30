@@ -84,6 +84,20 @@ def test_changed_download_is_refused(tmp_path, monkeypatch):
     assert not (tmp_path / "data" / "test.zip").exists()
 
 
+class Dropped(io.BytesIO):
+    """A response whose connection breaks while the body is read."""
+
+    def read(self, *_):
+        raise ConnectionResetError("reset")
+
+
+def test_a_connection_that_drops_halfway_is_tried_again(monkeypatch):
+    answers = iter([Dropped(), io.BytesIO(b"whole")])
+    monkeypatch.setattr(data.urllib.request, "urlopen", lambda url, timeout: next(answers))
+    monkeypatch.setattr(data.time, "sleep", lambda seconds: None)
+    assert data._get("https://example.com/leaf.jpg") == b"whole"
+
+
 def test_other_plants_leaves_out_beans_and_huge_files(tmp_path, monkeypatch):
     tree = [
         {"path": "test/Corn rust leaf/a?b.jpg", "size": 10},

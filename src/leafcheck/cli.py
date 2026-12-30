@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from http.client import HTTPException
 from pathlib import Path
 from typing import Annotated
 
@@ -65,9 +66,15 @@ def _fit(folder: Path, embed: Embedder) -> tuple[LeafModel, float]:
 @app.command()
 def download(folder: DataPath = DEFAULT_DATA) -> None:
     """Fetch the photos (180 MB), the vision model (24 MB) and leaves of other plants."""
-    for name in data.FILES:
-        typer.echo(f"saved {data.download(folder, name)}")
-    typer.echo(f"saved {data.download_other_plants(folder)}")
+    try:
+        for name in data.FILES:
+            typer.echo(f"saved {data.download(folder, name)}")
+        typer.echo(f"saved {data.download_other_plants(folder)}")
+    except (OSError, HTTPException, data.DataError) as error:
+        raise _fail(
+            f"download failed: {error}\n"
+            "Run `leafcheck download` again to go on; finished files are kept."
+        ) from error
 
 
 @app.command()

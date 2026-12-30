@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import json
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -108,7 +108,8 @@ def _get(url: str, tries: int = 4) -> bytes:
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
                 return response.read()
-        except (urllib.error.URLError, TimeoutError):
+        # OSError covers a refused connection, a timeout and one that drops while reading.
+        except (OSError, http.client.HTTPException):
             if attempt == tries - 1:
                 raise
             time.sleep(2**attempt)

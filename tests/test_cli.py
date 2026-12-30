@@ -1,7 +1,9 @@
+import hashlib
+
 import pytest
 from typer.testing import CliRunner
 
-from leafcheck import cli
+from leafcheck import cli, data
 from tests.conftest import colour_embedder, draw_leaf
 
 runner = CliRunner()
@@ -41,6 +43,21 @@ def test_a_small_photo_gets_advice_and_a_failing_exit_code(folder, model, tmp_pa
     result = check(draw_leaf("bean_rust", 5).resize((64, 64)), folder, model, tmp_path)
     assert result.exit_code == 1
     assert "Cannot tell. The photo is too small" in result.output
+
+
+def test_a_failed_download_says_how_to_go_on(tmp_path, monkeypatch):
+    good = tmp_path / "good"
+    good.write_bytes(b"photos")
+    files = {
+        "train.zip": (good.as_uri(), hashlib.sha256(b"photos").hexdigest()),
+        "test.zip": ((tmp_path / "gone").as_uri(), "0" * 64),
+    }
+    monkeypatch.setattr(data, "FILES", files)
+    result = runner.invoke(cli.app, ["download", "--data", str(tmp_path / "data")])
+    assert result.exit_code == 2
+    assert "download failed: " in result.stderr
+    assert "finished files are kept" in result.stderr
+    assert [path.name for path in (tmp_path / "data").iterdir()] == ["train.zip"]
 
 
 def test_check_before_training_says_what_to_run(folder, tmp_path):
