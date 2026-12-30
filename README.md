@@ -38,7 +38,8 @@ Cannot tell. This does not look like the bean leaves the model has seen.
   The usual mistake is taking rust for angular leaf spot: 5 of 43.
 - **Seven test photos have a near copy in training**, probably the same leaf taken twice. Without
   them, 91.7% instead of 92.2%.
-- **It runs on a laptop.** About 0.2 seconds per photo on a four-core processor, no graphics card.
+- **It runs on a laptop.** Under half a second per photo on an old one with two cores (Intel
+  Core i5-4300M) and no graphics card.
 
 ## When it should not answer
 
