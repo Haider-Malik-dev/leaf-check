@@ -51,7 +51,11 @@ def _vectors(folder: Path, split: str, embed: Embedder) -> tuple[np.ndarray, lis
     photos = list(data.photos(folder / f"{split}.zip"))
     vectors = embed(photo.image for photo in photos)
     labels = [photo.label for photo in photos]
-    np.savez_compressed(cache, vectors=vectors, labels=np.array(labels))
+    # Named only once it is complete, or stopping here would break every later run.
+    partial = cache.with_suffix(".part")
+    with partial.open("wb") as file:
+        np.savez_compressed(file, vectors=vectors, labels=np.array(labels))
+    partial.replace(cache)
     return vectors, labels
 
 
