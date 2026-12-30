@@ -1,10 +1,15 @@
 import hashlib
+import json
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 from typer.testing import CliRunner
 
 from leafcheck import cli, data
+from leafcheck.model import Answer
 from tests import conftest
 from tests.conftest import colour_embedder, draw_leaf
 
@@ -77,6 +82,72 @@ def test_a_failed_download_says_how_to_go_on(tmp_path, monkeypatch):
     assert "download failed: " in result.stderr
     assert "finished files are kept" in result.stderr
     assert [path.name for path in (tmp_path / "data").iterdir()] == ["train.zip"]
+
+
+@pytest.fixture
+def field(tmp_path):
+    """A folder as it comes off a phone: good, small and broken photos, and something else."""
+    path = tmp_path / "field"
+    path.mkdir()
+    draw_leaf("bean_rust", 5).save(path / "a.PNG")
+    draw_leaf("healthy", 6).resize((64, 64)).save(path / "b.png")
+    (path / "c.jpg").write_text("not a photo")
+    draw_leaf("healthy", 7).save(path / "d.png")
+    (path / "notes.txt").write_text("row 4")
+    return path
+
+
+def test_a_folder_gets_one_line_per_photo(field, folder, model):
+    args = ["check", str(field), "--data", str(folder), "--model", str(model)]
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 2  # one photo could not be read, and the rest were still checked
+    rust, small, healthy = result.stdout.splitlines()
+    assert rust.startswith(f"{field / 'a.PNG'}: bean rust (")
+    assert small.startswith(f"{field / 'b.png'}: Cannot tell. The photo is too small")
+    assert healthy.startswith(f"{field / 'd.png'}: healthy leaf (")
+    assert result.stderr == f"{field / 'c.jpg'}: not a readable image\n"
+
+
+def test_json_has_the_same_answers_and_a_reason_for_the_rest(field, folder, model):
+    args = ["check", str(field), "--json", "--data", str(folder), "--model", str(model)]
+    result = runner.invoke(cli.app, args)
+    found = [json.loads(line) for line in result.stdout.splitlines()]
+    assert [r["diagnosis"] for r in found] == ["bean rust", None, None, "healthy leaf"]
+    assert [r["reason"] is None for r in found] == [True, False, False, True]
+    assert 0.7 <= found[0]["probability"] <= 1
+    (field / "c.jpg").unlink()
+    assert runner.invoke(cli.app, args).exit_code == 1
+
+
+def test_an_uncertain_answer_names_the_closest(tmp_path):
+    image = draw_leaf("bean_rust", 5)
+    result = cli._look(tmp_path, image, lambda _: Answer("bean_rust", 0.55, 0.9, True))
+    assert result.diagnosis is None
+    assert (result.closest, result.probability) == ("bean rust", 0.55)
+    assert str(result) == "Cannot tell. Closest is bean rust at 55%."
+    unknown = cli._look(tmp_path, image, lambda _: Answer("bean_rust", 0.99, 0.1, False))
+    assert unknown.closest is None
+
+
+def test_a_folder_without_photos_is_refused(tmp_path, folder, model):
+    args = ["check", str(tmp_path / "none"), "--model", str(model)]
+    (tmp_path / "none").mkdir()
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 2
+    assert "no photos in" in result.stderr
+
+
+def test_any_file_name_can_be_printed_into_a_windows_pipe(tmp_path):
+    names = ["\u067e\u062a\u06cc.png", "leaf.png"]
+    for name in names:
+        draw_leaf("healthy", 1).resize((64, 64)).save(tmp_path / name)
+    done = subprocess.run(
+        [sys.executable, "-m", "leafcheck.cli", "check", str(tmp_path), "--model", str(tmp_path)],
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+    )
+    assert done.returncode == 1, done.stderr.decode()
+    assert names[0] in done.stdout.decode("utf-8")
 
 
 def test_check_before_training_says_what_to_run(folder, tmp_path):

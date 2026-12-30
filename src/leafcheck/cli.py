@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import functools
 import json
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from http.client import HTTPException
 from pathlib import Path
 from typing import Annotated
@@ -10,11 +14,12 @@ from typing import Annotated
 import joblib
 import numpy as np
 import typer
+from PIL import Image
 
 from leafcheck import data
 from leafcheck.embed import Embedder
 from leafcheck.evaluate import evaluate as run_evaluation
-from leafcheck.model import LeafModel
+from leafcheck.model import Answer, LeafModel
 from leafcheck.quality import problem
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
@@ -22,6 +27,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 DataPath = Annotated[Path, typer.Option("--data", help="Folder written by `leafcheck download`")]
 DEFAULT_DATA = Path("data")
 DEFAULT_MODEL = Path("models/leafcheck.joblib")
+PHOTO_ENDINGS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}  # the last one to say it is not read
 
 NAMES = {
     "angular_leaf_spot": "angular leaf spot",
@@ -33,6 +39,12 @@ NAMES = {
 def _fail(message: str) -> typer.Exit:
     typer.echo(message, err=True)
     return typer.Exit(2)
+
+
+@app.callback()
+def _utf8_output() -> None:
+    # Windows gives pipes the local code page, which cannot hold every file name.
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
 def _embedder(folder: Path) -> Embedder:
@@ -114,32 +126,99 @@ def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
     typer.echo(f"saved {out}, {validation:.1%} right on the validation photos")
 
 
+def _photo_files(paths: list[Path]) -> list[Path]:
+    """The photos themselves, with every folder replaced by the photos in it."""
+    files = []
+    for path in paths:
+        if not path.exists():
+            raise _fail(f"{path} not found")
+        if path.is_dir():
+            inside = sorted(f for f in path.iterdir() if f.suffix.lower() in PHOTO_ENDINGS)
+            if not inside:
+                raise _fail(f"no photos in {path}")
+            files += inside
+        else:
+            files.append(path)
+    return files
+
+
+@dataclass(frozen=True)
+class Result:
+    """What `check` found in one photo. Without a diagnosis there is a reason."""
+
+    photo: str
+    diagnosis: str | None = None
+    probability: float | None = None
+    closest: str | None = None
+    reason: str | None = None
+
+    def __str__(self) -> str:
+        if self.diagnosis:
+            return f"{self.diagnosis} ({self.probability:.0%})"
+        return f"Cannot tell. {self.reason}"
+
+
+def _look(photo: Path, image: Image.Image, answer: Callable[[Image.Image], Answer]) -> Result:
+    name = str(photo)
+    if issue := problem(image):
+        return Result(name, reason=issue)
+    found = answer(image)
+    if not found.familiar:
+        reason = "This does not look like the bean leaves the model has seen."
+        return Result(name, reason=reason)
+    label, probability = NAMES[found.label], round(found.probability, 4)
+    if not found.certain:
+        reason = f"Closest is {label} at {probability:.0%}."
+        return Result(name, probability=probability, closest=label, reason=reason)
+    return Result(name, diagnosis=label, probability=probability)
+
+
 @app.command()
 def check(
-    photo: Annotated[Path, typer.Argument(help="Photo of one bean leaf")],
+    photos: Annotated[
+        list[Path], typer.Argument(help="Photos of one bean leaf each, or folders with photos")
+    ],
     folder: DataPath = DEFAULT_DATA,
     model: Path = DEFAULT_MODEL,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="One JSON object per photo and line, for a script")
+    ] = False,
 ) -> None:
-    """Name the disease on one leaf, or say why the photo cannot be used."""
-    if not photo.exists():
-        raise _fail(f"{photo} not found")
+    """Name the disease on a leaf, or say why the photo cannot be used.
+
+    Exits with 0 if every photo got a diagnosis, 1 if one did not, and 2 if one could not be read.
+    """
+    files = _photo_files(photos)
     if not model.exists():
         raise _fail(f"{model} not found. Run `leafcheck train` first.")
-    try:
-        image = data.open_photo(photo)
-    except data.DataError as error:
-        raise _fail(f"{photo}: {error}") from error
-    if issue := problem(image):
-        typer.echo(f"Cannot tell. {issue}")
-        raise typer.Exit(1)
-    answer = joblib.load(model).answer(_embedder(folder)([image]))[0]
-    if not answer.familiar:
-        typer.echo("Cannot tell. This does not look like the bean leaves the model has seen.")
-        raise typer.Exit(1)
-    if not answer.certain:
-        typer.echo(f"Cannot tell. Closest is {NAMES[answer.label]} at {answer.probability:.0%}.")
-        raise typer.Exit(1)
-    typer.echo(f"{NAMES[answer.label]} ({answer.probability:.0%})")
+
+    @functools.cache
+    def loaded() -> tuple[LeafModel, Embedder]:
+        # joblib files run code when loaded. Only open models you trained yourself.
+        return joblib.load(model), _embedder(folder)
+
+    def answer(image: Image.Image) -> Answer:
+        classifier, embed = loaded()
+        return classifier.answer(embed([image]))[0]
+
+    status = 0
+    for photo in files:
+        try:
+            result = _look(photo, data.open_photo(photo), answer)
+        except data.DataError as error:
+            typer.echo(f"{photo}: {error}", err=True)
+            status = 2
+            if as_json:
+                typer.echo(json.dumps(asdict(Result(str(photo), reason=str(error)))))
+            continue
+        if not result.diagnosis:
+            status = max(status, 1)
+        if as_json:
+            typer.echo(json.dumps(asdict(result)))
+        else:
+            typer.echo(f"{photo}: {result}" if len(files) > 1 else str(result))
+    if status:
+        raise typer.Exit(status)
 
 
 if __name__ == "__main__":

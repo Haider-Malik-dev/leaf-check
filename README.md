@@ -66,10 +66,23 @@ leafcheck download                   # 236 MB: photos, the vision model, other p
 leafcheck evaluate                   # the tables above, about 2,400 photos through the model
 leafcheck train
 leafcheck check leaf.jpg             # one leaf, filling most of the photo
+leafcheck check phone/               # every photo in a folder, --json for a script
 pytest                               # drawn pictures, no download
 ```
 
-`check` exits with 0 for a diagnosis and 1 for "cannot tell", so a script can ask for another photo.
+Several photos or a folder give one line each:
+
+```
+$ leafcheck check phone/
+phone/row1.jpg: bean rust (99%)
+phone/row2.jpg: healthy leaf (97%)
+phone/row3.jpg: Cannot tell. The photo is blurred. Hold the phone still and tap the leaf to focus.
+phone/row4.jpg: Cannot tell. This does not look like the bean leaves the model has seen.
+```
+
+With `--json` each line is an object with the diagnosis, its probability and, if there is none, the
+reason. `check` exits with 0 if every photo got a diagnosis, 1 if one is "cannot tell" and 2 if one
+could not be read, so a script can ask for another photo.
 
 ## How it works
 
