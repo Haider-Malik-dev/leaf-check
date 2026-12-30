@@ -82,8 +82,25 @@ def open_photo(source: Path | bytes) -> Image.Image:
             return ImageOps.exif_transpose(image).convert("RGB")
     except Image.DecompressionBombError as error:
         raise DataError("the photo has too many pixels. Send a smaller copy") from error
-    except (UnidentifiedImageError, OSError) as error:
+    except UnidentifiedImageError as error:
+        if _is_heic(source):
+            raise DataError(
+                "HEIC photos cannot be read here. Export it as JPEG, or set the iPhone camera "
+                "to Formats, Most Compatible"
+            ) from error
+        raise DataError("not a readable image") from error
+    except OSError as error:
         raise DataError(f"not a readable image: {error}") from error
+
+
+def _is_heic(source: Path | bytes) -> bool:
+    """The format iPhones save by default. The name is no guide, since apps often change it."""
+    if isinstance(source, bytes):
+        start = source[:12]
+    else:
+        with source.open("rb") as file:
+            start = file.read(12)
+    return start[4:8] == b"ftyp" and start[8:12] in {b"heic", b"heix", b"mif1", b"msf1"}
 
 
 def _get(url: str, tries: int = 4) -> bytes:

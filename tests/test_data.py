@@ -35,6 +35,14 @@ def test_a_file_that_is_not_an_image_is_refused(tmp_path):
         open_photo(path)
 
 
+@pytest.mark.parametrize("name", ["IMG_0001.HEIC", "IMG_0001.jpg"])
+def test_an_iphone_photo_gets_advice(tmp_path, name):
+    path = tmp_path / name
+    path.write_bytes(b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + bytes(100))
+    with pytest.raises(DataError, match="Export it as JPEG"):
+        open_photo(path)
+
+
 def _jpeg_that_claims(width, height, path):
     """A tiny JPEG with another size in its header, to test the limits without the memory."""
     buffer = io.BytesIO()
