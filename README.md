@@ -44,12 +44,16 @@ Cannot tell. This does not look like the bean leaves the model has seen.
 
 - **Other plants.** 208 photos of 26 kinds of leaves, from apple to tomato, healthy and sick: all
   refused.
-- **Bad photos.** Here my first version was wrong. I had set the limits by how a photo looks to me, and
-  it refused every slightly blurred photo and half of the dim ones, although the model could read
-  them. The sharpness score also fell with the light, so dark photos were called blurred. Now the
-  score is relative to contrast, and the limits sit where the model starts to fail on damaged
-  *validation* photos. On the test photos, answers went from 0% to 79.7% for slight blur and from
-  51.6% to 84.4% for half the light, and stayed as reliable.
+- **Bad photos.** The first version refused too much. Its blur limit sat just below the blurriest
+  undamaged validation photo, so it turned away every slightly blurred test photo and half of the dim
+  ones, although the model could read them. The sharpness score also fell with the light, so dark
+  photos were called blurred. Now the score is relative to contrast, and the limits sit where the
+  model makes more mistakes on damaged validation photos. Answers went from 0% to 79.7% for slight
+  blur and from 51.6% to 84.4% for half the light, with one wrong diagnosis in each case.
+- **What that means for the table.** I noticed the problem in the test scores and set the new limits
+  on validation photos only. The test photos still played a part in the decision to change them.
+- **The darkness limit is still cautious.** At an eighth of the light nearly every photo is refused,
+  but the model would have been right on 93.8% of them.
 
 ## Usage
 
