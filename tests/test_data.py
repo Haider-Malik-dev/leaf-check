@@ -3,10 +3,11 @@ import json
 import zipfile
 
 import pytest
-from PIL import Image
+from PIL import ExifTags, Image, ImageOps
 
 from leafcheck import data
 from leafcheck.data import DataError, open_photo, photos
+from tests.conftest import draw_leaf
 
 
 def test_labels_come_from_folder_names_and_other_files_are_skipped(tmp_path):
@@ -26,6 +27,40 @@ def test_phone_rotation_is_applied(tmp_path):
     path = tmp_path / "turned.jpg"
     image.save(path, exif=exif)
     assert open_photo(path).size == (20, 40)
+
+
+@pytest.mark.parametrize("orientation", range(1, 9))
+def test_every_way_to_hold_a_phone_is_undone(orientation):
+    image = draw_leaf("bean_rust", 0).crop((0, 0, 300, 200))
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = orientation
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", exif=exif)
+    expected = ImageOps.exif_transpose(Image.open(buffer))
+    assert open_photo(buffer.getvalue()).tobytes() == expected.tobytes()
+
+
+def test_a_photo_with_a_damaged_camera_note_is_still_read():
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    exif[ExifTags.Base.Make] = "Phone"
+    buffer = io.BytesIO()
+    draw_leaf("healthy", 0, 60).crop((0, 0, 60, 40)).save(buffer, "JPEG", exif=exif)
+    # The maker's name now stands where a length should be.
+    make, length = b"\x01\x0f\x00\x02", b"\x01\x17\x00\x02"
+    damaged = buffer.getvalue().replace(make, length)
+    assert damaged != buffer.getvalue()
+    assert open_photo(damaged).size == (40, 60)
+
+
+def test_a_header_that_makes_no_sense_is_not_a_crash():
+    buffer = io.BytesIO()
+    draw_leaf("healthy", 0, 60).save(buffer, "TIFF")
+    number, text = b"\x00\x01\x04\x00\x01\x00", b"\x00\x01\x02\x00\x01\x00"
+    damaged = buffer.getvalue().replace(number, text, 1)  # the width, now said to be a text
+    assert damaged != buffer.getvalue()
+    with pytest.raises(DataError, match="not a readable image"):
+        open_photo(damaged)
 
 
 def test_a_file_that_is_not_an_image_is_refused(tmp_path):

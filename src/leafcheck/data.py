@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import io
 import json
+import struct
 import time
 import urllib.parse
 import urllib.request
@@ -15,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, UnidentifiedImageError
 
 LABELS = ["angular_leaf_spot", "bean_rust", "healthy"]
 SPLITS = ["train", "validation", "test"]
@@ -73,13 +74,32 @@ class Photo:
     image: Image.Image
 
 
+# How to undo each way a phone notes that it was held (EXIF orientation).
+_TURNS = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+def _upright(image: Image.Image) -> Image.Image:
+    """Only the orientation is read. Pillow's own function also writes all the camera's notes anew,
+    and fails on a photo where one of them is damaged."""
+    turn = _TURNS.get(image.getexif().get(ExifTags.Base.Orientation))
+    return image if turn is None else image.transpose(turn)
+
+
 def open_photo(source: Path | bytes) -> Image.Image:
     """RGB image, turned the way it was taken. Phones store the rotation separately."""
     try:
         with Image.open(io.BytesIO(source) if isinstance(source, bytes) else source) as image:
             if image.width * image.height > VERY_LARGE:
                 image.draft("RGB", ENOUGH)
-            return ImageOps.exif_transpose(image).convert("RGB")
+            return _upright(image).convert("RGB")
     except Image.DecompressionBombError as error:
         raise DataError("the photo has too many pixels. Send a smaller copy") from error
     except UnidentifiedImageError as error:
@@ -89,7 +109,8 @@ def open_photo(source: Path | bytes) -> Image.Image:
                 "to Formats, Most Compatible"
             ) from error
         raise DataError("not a readable image") from error
-    except OSError as error:
+    # A damaged file can fail in the middle of its header, where Pillow lets other errors through.
+    except (OSError, ValueError, SyntaxError, struct.error) as error:
         raise DataError(f"not a readable image: {error}") from error
 
 
