@@ -3,9 +3,12 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
+import joblib
 import numpy as np
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from leafcheck import cli, data
@@ -19,17 +22,12 @@ runner = CliRunner()
 @pytest.fixture
 def model(folder, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "Embedder", lambda path: colour_embedder)
-    monkeypatch.setattr(cli, "LeafModel", lambda: _model())
+    # With so few photos the model has to follow them more closely.
+    monkeypatch.setattr(cli.LeafModel.__init__, "__defaults__", (0.001,))
     path = tmp_path / "model.joblib"
     result = runner.invoke(cli.app, ["train", "--data", str(folder), "--out", str(path)])
     assert result.exit_code == 0, result.output
     return path
-
-
-def _model():
-    from leafcheck.model import LeafModel
-
-    return LeafModel(alpha=0.001)
 
 
 def check(image, folder, model, tmp_path):
@@ -164,3 +162,44 @@ def test_check_before_training_says_what_to_run(folder, tmp_path):
     result = check(draw_leaf("healthy", 1), folder, tmp_path / "none.joblib", tmp_path)
     assert result.exit_code == 2
     assert "leafcheck train" in result.output
+
+
+@pytest.mark.parametrize("content", ["cut short", b"", b"not a model", "something else"])
+def test_a_model_file_that_cannot_be_used_is_named(folder, model, tmp_path, content):
+    path = tmp_path / "other.joblib"
+    if content == "cut short":
+        path.write_bytes(model.read_bytes()[:500])
+    elif content == "something else":
+        joblib.dump({"healthy": 1}, path)
+    else:
+        path.write_bytes(content)
+    result = check(draw_leaf("healthy", 1), folder, path, tmp_path)
+    assert result.exit_code == 2
+    assert result.stderr.startswith(f"{path} ")
+
+
+def test_a_damaged_download_or_vector_file_is_named(folder, tmp_path):
+    vision = tmp_path / "dinov2-small.onnx"
+    vision.write_bytes(b"half a model")
+    args = ["train", "--data", str(tmp_path), "--out", str(tmp_path / "model.joblib")]
+    result = runner.invoke(cli.app, args)
+    assert (result.exit_code, result.stderr.split(" is ")[0]) == (2, str(vision))
+
+    (tmp_path / "train.zip").write_bytes((folder / "train.zip").read_bytes()[:5000])
+    with pytest.raises(data.DataError, match="damaged"):
+        cli._vectors(tmp_path, "train", colour_embedder)
+    (tmp_path / "train.npz").write_bytes(b"half a file")
+    with pytest.raises(typer.Exit):
+        cli._vectors(tmp_path, "train", colour_embedder)
+
+
+def test_training_that_is_stopped_keeps_the_old_model(folder, model, monkeypatch):
+    before = model.read_bytes()
+
+    def stopped(fitted, path, compress):
+        Path(path).write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.joblib, "dump", stopped)
+    runner.invoke(cli.app, ["train", "--data", str(folder), "--out", str(model)])
+    assert model.read_bytes() == before

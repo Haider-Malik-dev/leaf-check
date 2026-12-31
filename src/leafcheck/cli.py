@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import json
 import sys
+import zipfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from http.client import HTTPException
@@ -52,15 +53,34 @@ def _embedder(folder: Path) -> Embedder:
     path = folder / "dinov2-small.onnx"
     if not path.exists():
         raise _fail(f"{path} not found. Run `leafcheck download` first.")
-    return Embedder(path)
+    try:
+        return Embedder(path)
+    except Exception as error:  # onnxruntime has a class of its own for every way to fail
+        raise _fail(
+            f"{path} is not a readable vision model. Delete it and run `leafcheck download` again."
+        ) from error
+
+
+def _open_model(path: Path) -> LeafModel:
+    try:
+        # joblib files run code when loaded. Only open models you trained yourself.
+        model = joblib.load(path)
+    except Exception as error:  # a file that is cut short or not a model can raise anything
+        raise _fail(f"{path} is not a readable model. Run `leafcheck train` again.") from error
+    if not isinstance(model, LeafModel):
+        raise _fail(f"{path} holds something else than a model of bean leaves.")
+    return model
 
 
 def _vectors(folder: Path, split: str, embed: Embedder) -> tuple[np.ndarray, list[str]]:
     """Embeddings of one split, kept on disk because they take minutes to compute."""
     cache = folder / f"{split}.npz"
     if cache.exists():
-        stored = np.load(cache)
-        return stored["vectors"], stored["labels"].tolist()
+        try:
+            with np.load(cache) as stored:
+                return stored["vectors"], stored["labels"].tolist()
+        except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile) as error:
+            raise _fail(f"{cache} is not readable. Delete it, and it is made again.") from error
     photos = list(data.photos(folder / f"{split}.zip"))
     vectors = embed(photo.image for photo in photos)
     labels = [photo.label for photo in photos]
@@ -123,7 +143,10 @@ def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
     except data.DataError as error:
         raise _fail(str(error)) from error
     out.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, out, compress=3)
+    # Named only once it is complete, so stopping here leaves the model of last time.
+    partial = out.with_name(out.name + ".part")
+    joblib.dump(model, partial, compress=3)
+    partial.replace(out)
     typer.echo(f"saved {out}, {validation:.1%} right on the validation photos")
 
 
@@ -202,8 +225,7 @@ def check(
 
     @functools.cache
     def loaded() -> tuple[LeafModel, Embedder]:
-        # joblib files run code when loaded. Only open models you trained yourself.
-        return joblib.load(model), _embedder(folder)
+        return _open_model(model), _embedder(folder)
 
     def answer(image: Image.Image) -> Answer:
         classifier, embed = loaded()

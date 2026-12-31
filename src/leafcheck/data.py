@@ -190,8 +190,13 @@ def photos(archive: Path) -> Iterator[Photo]:
     """Photos in a zip whose folder names are the labels. Read in memory, never unpacked."""
     if not archive.exists():
         raise DataError(f"{archive} not found. Run `leafcheck download` first.")
-    with zipfile.ZipFile(archive) as files:
-        for name in sorted(files.namelist()):
-            path = Path(name)
-            if path.suffix.lower() in {".jpg", ".jpeg", ".png"}:
-                yield Photo(name, path.parent.name, open_photo(files.read(name)))
+    try:
+        with zipfile.ZipFile(archive) as files:
+            for name in sorted(files.namelist()):
+                path = Path(name)
+                if path.suffix.lower() in {".jpg", ".jpeg", ".png"}:
+                    yield Photo(name, path.parent.name, open_photo(files.read(name)))
+    except zipfile.BadZipFile as error:
+        raise DataError(
+            f"{archive} is damaged. Delete it and run `leafcheck download` again."
+        ) from error
