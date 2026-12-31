@@ -23,6 +23,20 @@ def _jpeg(image: Image.Image, quality: int) -> Image.Image:
     return Image.open(io.BytesIO(buffer.getvalue())).convert("RGB")
 
 
+def _grainy(image: Image.Image) -> Image.Image:
+    """A phone turns the sensor up when there is little light, and the grain with it."""
+    pixels = np.asarray(image, dtype=np.float32) * 0.5
+    grain = np.random.default_rng(0).normal(0, 20, pixels.shape)
+    return _jpeg(Image.fromarray(np.clip(pixels + grain, 0, 255).astype(np.uint8)), 85)
+
+
+def _moved(image: Image.Image) -> Image.Image:
+    """The phone slid sideways by 2% of the photo while the shutter was open."""
+    pixels = np.asarray(image, dtype=np.float32)
+    steps = range(max(2, round(0.02 * image.width)))
+    return Image.fromarray(np.mean([np.roll(pixels, k, axis=1) for k in steps], 0).astype(np.uint8))
+
+
 DAMAGE: dict[str, Callable[[Image.Image], Image.Image]] = {
     "none": lambda image: image,
     "turned upside down": lambda image: image.rotate(180),
@@ -32,6 +46,8 @@ DAMAGE: dict[str, Callable[[Image.Image], Image.Image]] = {
     "an eighth of the light": lambda image: ImageEnhance.Brightness(image).enhance(0.125),
     "slightly out of focus": lambda image: image.filter(ImageFilter.GaussianBlur(2)),
     "badly out of focus": lambda image: image.filter(ImageFilter.GaussianBlur(6)),
+    "grainy, as at dusk": _grainy,
+    "moved while taking it": _moved,
 }
 
 
@@ -41,21 +57,16 @@ def score(labels: list[str], answers: list[Answer], problems: list[str | None]) 
     shown = np.array(
         [a.certain and issue is None for a, issue in zip(answers, problems, strict=True)]
     )
+    healthy = np.array([a.label == "healthy" for a in answers])
     return {
         "photos": len(labels),
         "accuracy_if_always_answering": float(right.mean()),
         "answered": float(shown.mean()),
         "accuracy_when_answered": float(right[shown].mean()) if shown.any() else None,
         "wrong_diagnoses_shown": int((shown & ~right).sum()),
+        # The mistake that costs a harvest.
+        "sick_called_healthy": int((shown & healthy & ~right).sum()),
     }
-
-
-def sick_called_healthy(labels: list[str], answers: list[Answer]) -> int:
-    """The mistake that costs a harvest: a diseased leaf reported as healthy."""
-    return sum(
-        label != "healthy" and a.certain and a.label == "healthy"
-        for a, label in zip(answers, labels, strict=True)
-    )
 
 
 def evaluate(
@@ -80,7 +91,6 @@ def evaluate(
                 labels, [a.label for a in answers], labels=LABELS
             ).tolist(),
         },
-        "sick_called_healthy": sick_called_healthy(labels, answers),
         "test_photos_with_a_twin_in_training": int(twin.sum()),
         "accuracy_without_twins": float(right[~twin].mean()) if (~twin).any() else None,
     }

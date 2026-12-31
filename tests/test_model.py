@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 
 from leafcheck.data import LABELS, photos
-from leafcheck.evaluate import evaluate, score, sick_called_healthy
+from leafcheck.evaluate import DAMAGE, evaluate, score
 from leafcheck.model import Answer, LeafModel
-from tests.conftest import colour_embedder
+from tests.conftest import colour_embedder, draw_leaf
 
 
 @pytest.fixture(scope="module")
@@ -45,8 +45,25 @@ def test_nothing_shown_has_no_accuracy():
 
 
 def test_sick_called_healthy():
-    healthy = Answer("healthy", 0.9, 1, True)
-    assert sick_called_healthy(["bean_rust", "healthy"], [healthy, healthy]) == 1
+    healthy, unsure = Answer("healthy", 0.9, 1, True), Answer("healthy", 0.5, 1, True)
+    labels = ["bean_rust", "healthy", "bean_rust", "bean_rust"]
+    result = score(labels, [healthy, healthy, unsure, healthy], [None, None, None, "dark"])
+    assert result["sick_called_healthy"] == 1
+
+
+def test_grain_and_movement_change_the_photo_but_not_its_shape():
+    image = draw_leaf("bean_rust", 0).crop((0, 0, 300, 200))
+    pixels = np.asarray(image, dtype=float)
+    grainy, moved = (
+        np.asarray(DAMAGE[name](image), dtype=float)
+        for name in ("grainy, as at dusk", "moved while taking it")
+    )
+    assert grainy.shape == moved.shape == pixels.shape
+    assert grainy.mean() == pytest.approx(pixels.mean() / 2, abs=3)
+    assert moved.mean() == pytest.approx(pixels.mean(), abs=1)
+    # Movement takes away detail in its own direction only.
+    along, across = (np.abs(np.diff(moved, axis=axis)).mean() for axis in (1, 0))
+    assert along < across / 2
 
 
 def test_full_report(model, folder):

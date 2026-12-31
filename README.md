@@ -31,11 +31,16 @@ Cannot tell. This does not look like the bean leaves the model has seen.
 | An eighth of the light | 1.6% | 100.0% | 93.8% |
 | Slightly out of focus | 79.7% | 99.0% | 91.4% |
 | Badly out of focus | 0.0% | - | 79.7% |
+| Half the light, and grainy | 57.8% | 97.3% | 90.6% |
+| Moved while taking it | 60.2% | 97.4% | 87.5% |
 
 - **Answering less makes the answers better.** Forced to name something every time, it is right on
   92.2% of photos. Allowed to say "cannot tell", it answers 84.4% and is right on 98.1% of those.
-- **No sick leaf was passed as healthy.** Of 86 diseased leaves, none got a confident "healthy".
-  The usual mistake is taking rust for angular leaf spot: 5 of 43.
+- **No sick leaf was passed as healthy.** None of the 86 diseased leaves got the answer "healthy", in
+  any row of the table. With so few leaves, the true rate could still be as high as 3.4% (95%
+  limit). The usual mistake is taking rust for angular leaf spot: 5 of 43.
+- **Grain and movement cost answers, not correctness.** About 40% of those photos are turned away,
+  and what remains is right as often as for a good photo, within a point.
 - **Seven test photos have a near copy in training**, probably the same leaf taken twice. Without
   them, 91.7% instead of 92.2%.
 - **It runs on a laptop.** Under half a second per photo on an old one with two cores (Intel
@@ -64,7 +69,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
 leafcheck download                   # 236 MB: photos, the vision model, other plants
-leafcheck evaluate                   # the tables above, about 2,400 photos through the model
+leafcheck evaluate                   # the tables above, about 2,650 photos through the model
 leafcheck train
 leafcheck check leaf.jpg             # one leaf, filling most of the photo
 leafcheck check phone/               # every photo in a folder, --json for a script
@@ -111,7 +116,8 @@ could not be read, so a script can ask for another photo.
 - All bean photos come from one collection in Uganda. Other varieties and other phones may do worse,
   and the photos were cut to 500 by 500 pixels before I got them.
 - The test set is small: 128 photos, so one photo is 0.8 points.
-- The damage is simulated. A real photo at dusk also has noise and motion blur.
+- The damage is simulated, and one kind at a time. A real photo at dusk is dim, grainy and shaken at
+  once.
 - It is a second opinion, not a diagnosis. Ask an extension officer before spraying or pulling a crop.
 
 ## Data
