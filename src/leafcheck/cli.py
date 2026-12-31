@@ -27,7 +27,8 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 DataPath = Annotated[Path, typer.Option("--data", help="Folder written by `leafcheck download`")]
 DEFAULT_DATA = Path("data")
 DEFAULT_MODEL = Path("models/leafcheck.joblib")
-PHOTO_ENDINGS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}  # the last one to say it is not read
+# Windows saves photos from a chat as .jfif. The last two are there to say that they are not read.
+PHOTO_ENDINGS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".heic", ".heif"}
 
 NAMES = {
     "angular_leaf_spot": "angular leaf spot",
@@ -126,6 +127,13 @@ def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
     typer.echo(f"saved {out}, {validation:.1%} right on the validation photos")
 
 
+def _photos_in(folder: Path) -> list[Path]:
+    """Also in the folders below. Names with a dot in front are previews, not photos: Android keeps
+    a folder of them, and a Mac adds one per photo to a memory card."""
+    found = (f for f in folder.rglob("*") if f.suffix.lower() in PHOTO_ENDINGS and f.is_file())
+    return sorted(f for f in found if not any(p[0] == "." for p in f.relative_to(folder).parts))
+
+
 def _photo_files(paths: list[Path]) -> list[Path]:
     """The photos themselves, with every folder replaced by the photos in it."""
     files = []
@@ -133,7 +141,7 @@ def _photo_files(paths: list[Path]) -> list[Path]:
         if not path.exists():
             raise _fail(f"{path} not found")
         if path.is_dir():
-            inside = sorted(f for f in path.iterdir() if f.suffix.lower() in PHOTO_ENDINGS)
+            inside = _photos_in(path)
             if not inside:
                 raise _fail(f"no photos in {path}")
             files += inside

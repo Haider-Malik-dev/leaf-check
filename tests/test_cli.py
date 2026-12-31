@@ -129,6 +129,16 @@ def test_an_uncertain_answer_names_the_closest(tmp_path):
     assert unknown.closest is None
 
 
+def test_photos_in_folders_below_are_found_and_previews_are_not(tmp_path):
+    names = ["b.jpg", "a/day 1/c.JPG", "a/chat.jfif", "a/phone.heif"]
+    previews = [".thumbnails/b.jpg", "a/._c.jpg", "a/notes.txt"]
+    for name in names + previews:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).touch()
+    (tmp_path / "album.jpg").mkdir()
+    assert cli._photo_files([tmp_path]) == sorted(tmp_path / name for name in names)
+
+
 def test_a_folder_without_photos_is_refused(tmp_path, folder, model):
     args = ["check", str(tmp_path / "none"), "--model", str(model)]
     (tmp_path / "none").mkdir()
