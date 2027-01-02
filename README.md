@@ -126,6 +126,10 @@ could not be read, so a script can ask for another photo.
   answers unless it looks unlike everything in training.
 - All bean photos come from one collection in Uganda. Other varieties and other phones may do worse,
   and the photos were cut to 500 by 500 pixels before I got them.
+- A close-up of part of a leaf is risky. Cut down to the middle quarter, 100 of the 133 validation
+  photos got an answer and two of the 89 sick leaves were called healthy. In a bluish light it was
+  one. Neither case is in the table above.
+- Only the middle square of a photo is looked at. In a long one, a leaf near the end is missed.
 - The test set is small: 128 photos, so one photo is 0.8 points.
 - The damage is simulated, and one kind at a time. A real photo at dusk is dim, grainy and shaken at
   once.
