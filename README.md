@@ -60,6 +60,10 @@ Cannot tell. This does not look like the bean leaves the model has seen.
   on validation photos only. The test photos still played a part in the decision to change them.
 - **The darkness limit is still cautious.** At an eighth of the light nearly every photo is refused,
   but the model would have been right on 93.8% of them.
+- **Black and white photos.** With the colour taken out, 93 of the 133 validation photos still got an
+  answer. Six were wrong, and three of those called a sick leaf healthy. Such a photo is now sent
+  back. Every bean photo has at least five times the colour that is asked for, also after the
+  damage in the table.
 
 ## Usage
 
@@ -97,7 +101,7 @@ could not be read, so a script can ask for another photo.
 | Module | Responsibility |
 | --- | --- |
 | `data.py` | Download fixed versions, verify checksums, turn photos upright |
-| `quality.py` | Cut off a plain border. Too small, too dark, too bright, blurred: reasons to ask again |
+| `quality.py` | Cut off a plain border. Too small, dark, bright, blurred or without colour: reasons to ask again |
 | `embed.py` | Photo to 768 numbers with a small vision model |
 | `model.py` | Classifier on those numbers, and the two rules for "cannot tell" |
 | `evaluate.py` | Unseen photos, damaged copies, leaves of other plants |

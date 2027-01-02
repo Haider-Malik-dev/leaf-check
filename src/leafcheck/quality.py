@@ -12,6 +12,7 @@ from PIL import Image
 SMALLEST = 200  # pixels on the short side
 DARKEST, BRIGHTEST = 20.0, 235.0  # average brightness out of 255
 BLURRIEST = 0.2  # see `sharpness`
+PALEST = 0.03  # see `colourfulness`. The palest bean photo has 0.17, a black and white one 0.
 WIDTH = 128  # finer detail than this is lost on the model anyway
 PLAIN = 12  # a line whose pixels are this close to one colour belongs to a frame, not a photo
 
@@ -32,6 +33,13 @@ def sharpness(image: Image.Image) -> float:
         grey[:-2, 1:-1] + grey[2:, 1:-1] + grey[1:-1, :-2] + grey[1:-1, 2:] - 4 * grey[1:-1, 1:-1]
     )
     return float(edges.std() / max(float(grey.std()), 1.0))
+
+
+def colourfulness(image: Image.Image) -> float:
+    """How far the strongest colour stands out from the weakest, relative to the light."""
+    pixels = np.asarray(image.resize((WIDTH, WIDTH)), dtype=np.float32)
+    strongest, weakest = pixels.max(axis=2), pixels.min(axis=2)
+    return float((strongest - weakest).mean() / max(float(strongest.mean()), 1.0))
 
 
 def _plain_lines(pixels: np.ndarray) -> int:
@@ -67,6 +75,8 @@ def problem(image: Image.Image) -> str | None:
         return "The photo is too dark. Take it in daylight."
     if brightness > BRIGHTEST:
         return "The photo is too bright. Keep the sun behind you."
+    if colourfulness(image) < PALEST:
+        return "The photo is black and white. Send one in colour, without a filter."
     if sharpness(image) < BLURRIEST:
         return "The photo is blurred. Hold the phone still and tap the leaf to focus."
     return None

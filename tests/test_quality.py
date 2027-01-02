@@ -10,7 +10,8 @@ from tests.conftest import draw_leaf
 
 @pytest.fixture
 def photo() -> Image.Image:
-    """Detail at every scale, as in a real photo. A drawn leaf is too flat to tell blur by."""
+    """Detail at every scale and some green, as in a real photo. A drawn leaf is too flat to tell
+    blur by."""
     rng = np.random.default_rng(0)
     layers = [
         np.asarray(
@@ -21,7 +22,8 @@ def photo() -> Image.Image:
         )
         for cells in (8, 32, 125, 500)
     ]
-    return Image.fromarray(np.mean(layers, axis=0).astype(np.uint8)).convert("RGB")
+    grey = np.mean(layers, axis=0)
+    return Image.fromarray(np.stack([0.8 * grey, grey, 0.6 * grey], axis=2).astype(np.uint8))
 
 
 def _blur(image: Image.Image, radius: float) -> Image.Image:
@@ -40,6 +42,7 @@ def test_a_good_photo_has_no_problem(photo):
         (lambda i: ImageEnhance.Brightness(i).enhance(0.1), "too dark"),
         (lambda i: Image.new("RGB", i.size, (250, 250, 250)), "too bright"),
         (lambda i: _blur(i, 8), "blurred"),
+        (lambda i: i.convert("L").convert("RGB"), "black and white"),
     ],
 )
 def test_each_problem_is_named(photo, change, word):
@@ -69,6 +72,11 @@ def test_sharpness_falls_with_blur(photo):
 
 def test_a_photo_the_model_can_still_read_is_let_through(photo):
     assert problem(_blur(photo, 2)) is None
+
+
+def test_a_dark_or_pale_photo_still_has_colour(photo):
+    assert problem(ImageEnhance.Brightness(photo).enhance(0.25)) is None
+    assert problem(ImageEnhance.Color(photo).enhance(0.3)) is None
 
 
 def test_a_dark_photo_is_not_mistaken_for_a_blurred_one(photo):
