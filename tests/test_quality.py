@@ -1,8 +1,10 @@
+import io
+
 import numpy as np
 import pytest
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
-from leafcheck.quality import problem, sharpness
+from leafcheck.quality import problem, sharpness, without_frame
 from tests.conftest import draw_leaf
 
 
@@ -42,6 +44,22 @@ def test_a_good_photo_has_no_problem(photo):
 )
 def test_each_problem_is_named(photo, change, word):
     assert word in problem(change(photo))
+
+
+@pytest.mark.parametrize("colour", [(255, 255, 255), (0, 0, 0), (17, 27, 33)])
+@pytest.mark.parametrize("bars", [(0, 300), (200, 0), (60, 20, 0, 400)])
+def test_the_bars_of_a_screenshot_are_cut_off(photo, colour, bars):
+    buffer = io.BytesIO()
+    ImageOps.expand(photo, bars, colour).save(buffer, "JPEG", quality=60)
+    found = without_frame(Image.open(buffer).convert("RGB"))
+    assert all(490 <= side <= 505 for side in found.size)
+
+
+def test_a_photo_without_a_frame_stays_whole(photo):
+    assert without_frame(photo).size == photo.size
+    dark = Image.new("RGB", (400, 300), (3, 3, 3))
+    assert without_frame(dark).size == dark.size
+    assert "too dark" in problem(without_frame(dark))
 
 
 def test_sharpness_falls_with_blur(photo):

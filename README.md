@@ -97,7 +97,7 @@ could not be read, so a script can ask for another photo.
 | Module | Responsibility |
 | --- | --- |
 | `data.py` | Download fixed versions, verify checksums, turn photos upright |
-| `quality.py` | Too small, too dark, too bright, blurred: reasons to ask again |
+| `quality.py` | Cut off a plain border. Too small, too dark, too bright, blurred: reasons to ask again |
 | `embed.py` | Photo to 768 numbers with a small vision model |
 | `model.py` | Classifier on those numbers, and the two rules for "cannot tell" |
 | `evaluate.py` | Unseen photos, damaged copies, leaves of other plants |
@@ -108,6 +108,11 @@ could not be read, so a script can ask for another photo.
 - **Unfamiliar is measured, not guessed.** A classifier with three answers gives one of them for a
   photo of a shoe. So each photo is compared with its five closest training photos, and anything less
   similar than 98% of the validation photos is refused.
+- **A plain border is cut off first.** The model has never seen a leaf in a white frame, so only 3 of
+  the 133 validation photos got an answer with one around them. Without it 118 do, 116 of them
+  right, against 121 and 119 for the same photos as taken. The step leaves all 128 test photos as
+  they are, and the other plants are still all refused. Only an even colour is cut, so a
+  screenshot with a clock or buttons above the photo keeps them.
 - **Damage is part of the test.** Phone photos get compressed by messaging apps, taken at dusk and
   out of focus. The same test photos are scored again after each of these.
 

@@ -9,6 +9,7 @@ import joblib
 import numpy as np
 import pytest
 import typer
+from PIL import ImageOps
 from typer.testing import CliRunner
 
 from leafcheck import cli, data
@@ -42,6 +43,13 @@ def test_a_clear_photo_gets_a_name(folder, model, tmp_path):
     result = check(draw_leaf("bean_rust", 5), folder, model, tmp_path)
     assert result.exit_code == 0, result.output
     assert result.output.startswith("bean rust (")
+
+
+def test_a_screenshot_of_a_photo_gets_the_same_name(folder, model, tmp_path):
+    photo = draw_leaf("bean_rust", 5)
+    plain = check(photo, folder, model, tmp_path)
+    framed = check(ImageOps.expand(photo, (0, 250), (255, 255, 255)), folder, model, tmp_path)
+    assert framed.output.split(" (")[0] == plain.output.split(" (")[0] == "bean rust"
 
 
 def test_a_small_photo_gets_advice_and_a_failing_exit_code(folder, model, tmp_path):

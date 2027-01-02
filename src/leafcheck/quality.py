@@ -13,6 +13,7 @@ SMALLEST = 200  # pixels on the short side
 DARKEST, BRIGHTEST = 20.0, 235.0  # average brightness out of 255
 BLURRIEST = 0.2  # see `sharpness`
 WIDTH = 128  # finer detail than this is lost on the model anyway
+PLAIN = 12  # a line whose pixels are this close to one colour belongs to a frame, not a photo
 
 
 def _grey(image: Image.Image) -> np.ndarray:
@@ -31,6 +32,30 @@ def sharpness(image: Image.Image) -> float:
         grey[:-2, 1:-1] + grey[2:, 1:-1] + grey[1:-1, :-2] + grey[1:-1, 2:] - 4 * grey[1:-1, 1:-1]
     )
     return float(edges.std() / max(float(grey.std()), 1.0))
+
+
+def _plain_lines(pixels: np.ndarray) -> int:
+    """How many lines from the top down have the colour of the first one, give or take."""
+    colour = np.median(pixels[0], axis=0)
+    plain = (np.abs(pixels - colour) <= PLAIN).all(axis=2).mean(axis=1) >= 0.95
+    return len(plain) if plain.all() else int(plain.argmin())
+
+
+def without_frame(image: Image.Image) -> Image.Image:
+    """The photo without a plain border or bars, as a chat or a screenshot puts around it.
+
+    To the model a leaf in a white frame is something it has never seen.
+    """
+    step = max(1, min(image.size) // 250)
+    pixels = np.asarray(image)[::step, ::step].astype(np.int16)
+    sideways = pixels.transpose(1, 0, 2)
+    bars = [_plain_lines(p) for p in (sideways, pixels, sideways[::-1], pixels[::-1])]
+    # One line more, because the photo begins somewhere between two of the lines looked at.
+    left, top, right, bottom = ((count + 1) * step if count else 0 for count in bars)
+    right, bottom = image.width - right, image.height - bottom
+    if min(right - left, bottom - top) < 0.1 * min(image.size):  # nothing but one colour
+        return image
+    return image.crop((left, top, right, bottom))
 
 
 def problem(image: Image.Image) -> str | None:

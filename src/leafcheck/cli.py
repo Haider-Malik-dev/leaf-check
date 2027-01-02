@@ -21,7 +21,7 @@ from leafcheck import data
 from leafcheck.embed import Embedder
 from leafcheck.evaluate import evaluate as run_evaluation
 from leafcheck.model import Answer, LeafModel
-from leafcheck.quality import problem
+from leafcheck.quality import problem, without_frame
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -190,7 +190,7 @@ class Result:
 
 
 def _look(photo: Path, image: Image.Image, answer: Callable[[Image.Image], Answer]) -> Result:
-    name = str(photo)
+    name, image = str(photo), without_frame(image)
     if issue := problem(image):
         return Result(name, reason=issue)
     found = answer(image)
