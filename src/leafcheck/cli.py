@@ -43,6 +43,18 @@ def _fail(message: str) -> typer.Exit:
     return typer.Exit(2)
 
 
+def _writable(path: Path) -> None:
+    """Try the file a command will write before the minutes it takes to fill it."""
+    new = not path.exists()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.open("ab").close()
+    except OSError as error:
+        raise _fail(f"cannot write {path}: {error.strerror}") from error
+    if new:
+        path.unlink()
+
+
 @app.callback()
 def _utf8_output() -> None:
     # Windows gives pipes the local code page, which cannot hold every file name.
@@ -122,6 +134,7 @@ def evaluate(
     ),
 ) -> None:
     """Score the model on the test photos, damaged copies of them, and other plants."""
+    _writable(out)
     embed = _embedder(folder)
     try:
         model, validation = _fit(folder, embed)
@@ -130,7 +143,6 @@ def evaluate(
     except data.DataError as error:
         raise _fail(str(error)) from error
     report = {"validation_accuracy": validation, **run_evaluation(embed, model, test, others)}
-    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     typer.echo(json.dumps(report, indent=2))
 
@@ -138,11 +150,11 @@ def evaluate(
 @app.command()
 def train(folder: DataPath = DEFAULT_DATA, out: Path = DEFAULT_MODEL) -> None:
     """Fit on the training photos and save the model."""
+    _writable(out)
     try:
         model, validation = _fit(folder, _embedder(folder))
     except data.DataError as error:
         raise _fail(str(error)) from error
-    out.parent.mkdir(parents=True, exist_ok=True)
     # Named only once it is complete, so stopping here leaves the model of last time.
     partial = out.with_name(out.name + ".part")
     joblib.dump(model, partial, compress=3)

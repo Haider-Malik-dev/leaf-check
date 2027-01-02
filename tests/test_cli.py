@@ -75,6 +75,20 @@ def test_stopping_while_the_vectors_are_saved_does_no_harm(tmp_path, monkeypatch
     assert sorted(labels) == data.LABELS
 
 
+@pytest.mark.parametrize("command", ["evaluate", "train"])
+def test_a_result_that_cannot_be_written_is_noticed_first(command, tmp_path, monkeypatch):
+    def too_late(path):
+        raise AssertionError("minutes of reading photos would be lost")
+
+    monkeypatch.setattr(cli, "_embedder", too_late)
+    taken = tmp_path / "result"
+    taken.mkdir()
+    args = [command, "--data", str(tmp_path), "--out", str(taken)]
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 2, result.output
+    assert f"cannot write {taken}: " in result.stderr
+
+
 def test_a_failed_download_says_how_to_go_on(tmp_path, monkeypatch):
     good = tmp_path / "good"
     good.write_bytes(b"photos")
